@@ -76,25 +76,38 @@ export default function CryDecoder() {
     setRecording(false);
     setAnalyzing(true);
 
-    // Simulate cry classification (replace with GCP endpoint)
-    setTimeout(async () => {
-      const classifications = ["hunger", "tired", "discomfort", "pain", "needs_changing"];
-      const cls = classifications[Math.floor(Math.random() * classifications.length)];
-      const conf = Math.floor(70 + Math.random() * 28);
-      
-      const logData = {
-        classification: cls,
-        confidence: conf,
-        duration_seconds: duration,
-        timestamp: new Date().toISOString(),
-        notes: "",
-      };
-      
-      await createLog.mutateAsync(logData);
-      setResult({ classification: cls, confidence: conf });
-      setAnalyzing(false);
-    }, 2000);
-  }, [duration, createLog]);
+    // Use boop_cry_model.pth via backend inference endpoint
+    mediaRecorder.current.onstop = async () => {
+      try {
+        const audioBlob = new Blob(chunksRef.current, { type: "audio/webm" });
+
+        const formData = new FormData();
+        formData.append("file", audioBlob);
+
+        const response = await fetch("/api/cry-classify", {
+          method: "POST",
+          body: formData,
+        });
+
+        const { classification: cls, confidence: conf } = await response.json();
+
+        const logData = {
+          classification: cls,
+          confidence: conf,
+          duration_seconds: duration,
+          timestamp: new Date().toISOString(),
+          notes: "",
+        };
+
+        await createLog.mutateAsync(logData);
+        setResult({ classification: cls, confidence: conf });
+      } catch (err) {
+        console.error("Cry model inference failed:", err);
+      } finally {
+        setAnalyzing(false);
+      }
+    };
+  }, [duration, createLog, mediaRecorder]);
 
   const babyName = user?.baby_name || "Baby";
 
